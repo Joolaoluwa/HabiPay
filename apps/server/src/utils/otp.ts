@@ -1,7 +1,7 @@
-import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
-import { transporter } from '../config/mailer';
-import { env } from '../config/env';
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import { transporter } from "../config/mailer";
+import { env } from "../config/env";
 
 const OTP_LENGTH = 6;
 const OTP_EXPIRY_MINUTES = 10;
@@ -12,7 +12,7 @@ const BCRYPT_COST = 10; // lower than password cost — OTPs are short-lived
 export function generateOtp(): string {
   const otp = crypto.randomInt(0, 10 ** OTP_LENGTH);
   // Zero-pad to ensure it is always OTP_LENGTH digits e.g. 004521
-  return otp.toString().padStart(OTP_LENGTH, '0');
+  return otp.toString().padStart(OTP_LENGTH, "0");
 }
 
 // ─── Hash OTP ──────────────────────────────────────────────────────────────────
@@ -36,17 +36,17 @@ export function getOtpExpiry(): Date {
 }
 
 // ─── Send OTP Email ────────────────────────────────────────────────────────────
-// Sends the OTP to the user's email via Gmail SMTP 
+// Sends the OTP to the user's email via Gmail SMTP
 // Called immediately after signup — no HTTP endpoint needed
 export async function sendOtpEmail(
   recipientEmail: string,
   recipientName: string,
-  otp: string
+  otp: string,
 ): Promise<void> {
   await transporter.sendMail({
     from: `"HabiPay" <${env.GMAIL_USER}>`,
     to: recipientEmail,
-    subject: 'Verify your HabiPay account',
+    subject: "Verify your HabiPay account",
     text: `Hi ${recipientName},\n\nYour verification code is: ${otp}\n\nThis code expires in ${OTP_EXPIRY_MINUTES} minutes.\n\nIf you did not create a HabiPay account, ignore this email.\n\nThe HabiPay Team`,
     html: `
       <div style="font-family: sans-serif; max-width: 480px; margin: auto;">
@@ -72,5 +72,25 @@ export async function sendOtpEmail(
         <p style="color: #999; font-size: 12px;">The HabiPay Team</p>
       </div>
     `,
+  });
+}
+
+export async function sendEmail({
+  to,
+  subject,
+  text,
+  html,
+}: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<void> {
+  await transporter.sendMail({
+    from: `"HabiPay" <${env.GMAIL_USER}>`,
+    to: to,
+    subject: subject,
+    text: text,
+    html: html,
   });
 }
