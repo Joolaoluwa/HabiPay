@@ -37,11 +37,9 @@ const propertyFields = z
   .object({
     title: requiredText(150),
     description: z.string().trim().max(5000).optional(),
-
     address: requiredText(500),
     city: requiredText(100),
     state: requiredText(100),
-
     property_type: z.enum(propertyTypeEnum.enumValues),
     bedrooms: roomCount(50),
     bathrooms: roomCount(50),
@@ -51,13 +49,35 @@ const propertyFields = z
     size_sqm: z.number().int().positive().max(1_000_000).optional(),
     furnishing: z.enum(furnishingEnum.enumValues).optional(),
     condition: z.enum(propertyConditionEnum.enumValues).optional(),
-
     annual_rent: money(),
     lease_duration_months: z.number().int().min(1).max(60),
-
     amenities: amenityList.optional(),
   })
   .strict();
+
+export const propertyVerificationSchema = z
+  .object({
+    verification_status: z.enum(["verified", "rejected"]),
+    inspected_at: z.string().date("Use the format YYYY-MM-DD"),
+    notes: z.string().trim().min(3).max(1000).optional(),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (b.verification_status === "rejected" && !b.notes) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["notes"],
+        message: "Say what the inspection found",
+      });
+    }
+    if (b.inspected_at > new Date().toISOString().slice(0, 10)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["inspected_at"],
+        message: "Cannot be in the future",
+      });
+    }
+  });
 
 export const createPropertySchema = propertyFields;
 
@@ -146,3 +166,6 @@ export type ReorderImagesInput = z.infer<typeof reorderImagesSchema>;
 export type ListPropertiesQuery = z.infer<typeof listPropertiesQuerySchema>;
 export type PropertyIdParams = z.infer<typeof propertyIdParamSchema>;
 export type PropertyImageParams = z.infer<typeof propertyImageParamSchema>;
+export type PropertyVerificationInput = z.infer<
+  typeof propertyVerificationSchema
+>;

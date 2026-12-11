@@ -15,10 +15,15 @@ import {
   resolveEmploymentFields,
   verificationAfterEdit,
   verificationAfterReview,
+  employmentDateErrors,
 } from "./tenant.service";
 
 // POST /tenants
-export async function createTenant(req: Request, res: Response, next: NextFunction) {
+export async function createTenant(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const requester = req.user as TokenPayload;
     // The employment rules were already checked by createTenantSchema's superRefine
@@ -29,6 +34,11 @@ export async function createTenant(req: Request, res: Response, next: NextFuncti
       monthly_income,
       salary_payment_bank,
       residential_address,
+      employer_contact_name,
+      employer_contact_phone,
+      employer_contact_email,
+      employment_start_date,
+      contract_end_date,
     } = req.body as CreateTenantInput;
 
     const [existing] = await db
@@ -53,6 +63,11 @@ export async function createTenant(req: Request, res: Response, next: NextFuncti
         residential_address,
         // The checks, verification_status and verified_monthly_income
         // all start from their column defaults
+        employer_contact_name,
+        employer_contact_phone,
+        employer_contact_email,
+        employment_start_date,
+        contract_end_date,
       })
       .returning(profileColumns);
 
@@ -69,7 +84,11 @@ export async function createTenant(req: Request, res: Response, next: NextFuncti
 }
 
 // GET /tenants/me
-export async function getMyTenant(req: Request, res: Response, next: NextFunction) {
+export async function getMyTenant(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const requester = req.user as TokenPayload;
 
@@ -79,7 +98,10 @@ export async function getMyTenant(req: Request, res: Response, next: NextFunctio
       .where(eq(tenantProfiles.user_id, requester.id))
       .limit(1);
 
-    if (!profile) return next(new AppError(404, "You have not created a tenant profile yet"));
+    if (!profile)
+      return next(
+        new AppError(404, "You have not created a tenant profile yet"),
+      );
 
     return res.status(200).json({ success: true, data: profile });
   } catch (err) {
@@ -88,7 +110,11 @@ export async function getMyTenant(req: Request, res: Response, next: NextFunctio
 }
 
 // GET /tenants/:id
-export async function getTenantById(req: Request, res: Response, next: NextFunction) {
+export async function getTenantById(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const requester = req.user as TokenPayload;
     const { id } = res.locals.params as TenantId;
@@ -100,7 +126,10 @@ export async function getTenantById(req: Request, res: Response, next: NextFunct
       .limit(1);
 
     // Not found and not yours look the same, so ids can't be probed
-    if (!profile || (requester.role !== "admin" && profile.user_id !== requester.id)) {
+    if (
+      !profile ||
+      (requester.role !== "admin" && profile.user_id !== requester.id)
+    ) {
       return next(new AppError(404, "Tenant profile not found"));
     }
 
@@ -111,7 +140,11 @@ export async function getTenantById(req: Request, res: Response, next: NextFunct
 }
 
 // PUT /tenants/:id
-export async function updateTenantById(req: Request, res: Response, next: NextFunction) {
+export async function updateTenantById(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const requester = req.user as TokenPayload;
     const isAdmin = requester.role === "admin";
@@ -130,20 +163,45 @@ export async function updateTenantById(req: Request, res: Response, next: NextFu
     }
 
     // Check the profile as it will look after the edit, not just the body
-    const employment_status = body.employment_status ?? profile.employment_status;
-    const { missing, notAllowed, clear } = resolveEmploymentFields(employment_status, body, profile);
+    const employment_status =
+      body.employment_status ?? profile.employment_status;
+    const { missing, notAllowed, clear } = resolveEmploymentFields(
+      employment_status,
+      body,
+      profile,
+    );
 
     if (notAllowed.length > 0) {
       return next(
-        new AppError(400, `Not allowed when employment status is ${employment_status}: ${notAllowed.join(", ")}`),
+        new AppError(
+          400,
+          `Not allowed when employment status is ${employment_status}: ${notAllowed.join(", ")}`,
+        ),
       );
     }
     if (missing.length > 0) {
       return next(
-        new AppError(400, `Required when employment status is ${employment_status}: ${missing.join(", ")}`),
+        new AppError(
+          400,
+          `Required when employment status is ${employment_status}: ${missing.join(", ")}`,
+        ),
       );
     }
+    const willBe = (field: "employment_start_date" | "contract_end_date") =>
+      field in clear ? null : (body[field] ?? profile[field]);
 
+    const dateErrors = employmentDateErrors(
+      willBe("employment_start_date"),
+      willBe("contract_end_date"),
+    );
+    if (dateErrors.length > 0) {
+      return next(
+        new AppError(
+          400,
+          dateErrors.map((e) => `${e.field}: ${e.message}`).join("; "),
+        ),
+      );
+    }
     const [updated] = await db
       .update(tenantProfiles)
       .set({
@@ -153,6 +211,11 @@ export async function updateTenantById(req: Request, res: Response, next: NextFu
         monthly_income: body.monthly_income, // validated string or undefined
         salary_payment_bank: body.salary_payment_bank,
         residential_address: body.residential_address,
+        employer_contact_name: body.employer_contact_name,
+        employer_contact_phone: body.employer_contact_phone,
+        employer_contact_email: body.employer_contact_email,
+        employment_start_date: body.employment_start_date,
+        contract_end_date: body.contract_end_date,
         ...clear, // fields left over from an old employment status become null
         ...verificationAfterEdit(profile, body),
         // updated_at is set by $onUpdate in the schema
@@ -169,7 +232,11 @@ export async function updateTenantById(req: Request, res: Response, next: NextFu
 }
 
 // PATCH /tenants/:id/verification (admin only)
-export async function reviewTenantVerification(req: Request, res: Response, next: NextFunction) {
+export async function reviewTenantVerification(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const { id } = res.locals.params as TenantId;
     const body = req.body as TenantVerificationInput;

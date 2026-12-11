@@ -11,6 +11,7 @@ import {
   reorderImagesSchema,
   updatePropertySchema,
   updatePropertyStatusSchema,
+  propertyVerificationSchema,
 } from "./properties.types";
 import {
   createProperty,
@@ -22,7 +23,9 @@ import {
   updateProperty,
   updatePropertyStatus,
   uploadPropertyImages,
+  verifyProperty,
 } from "./properties.controller";
+import { propertyImageLimiter } from "../../middleware/rateLimiter";
 
 // Mounted at /api/v1/properties
 export const propertyRouter = Router();
@@ -35,10 +38,30 @@ const idParam = validate(propertyIdParamSchema, "params");
 propertyRouter.get("/amenities", authenticate, anyRole, listAmenities);
 
 // ── Properties ──────────────────────────────────────────────────────────────
-propertyRouter.post("/", authenticate, authorize("landlord"), validate(createPropertySchema), createProperty);
-propertyRouter.get("/", authenticate, anyRole, validate(listPropertiesQuerySchema, "query"), listProperties);
+propertyRouter.post(
+  "/",
+  authenticate,
+  authorize("landlord"),
+  validate(createPropertySchema),
+  createProperty,
+);
+propertyRouter.get(
+  "/",
+  authenticate,
+  anyRole,
+  validate(listPropertiesQuerySchema, "query"),
+  listProperties,
+);
+
 propertyRouter.get("/:id", authenticate, anyRole, idParam, getPropertyById);
-propertyRouter.put("/:id", authenticate, manager, idParam, validate(updatePropertySchema), updateProperty);
+propertyRouter.patch(
+  "/:id",
+  authenticate,
+  manager,
+  idParam,
+  validate(updatePropertySchema),
+  updateProperty,
+);
 propertyRouter.patch(
   "/:id/status",
   authenticate,
@@ -51,8 +74,31 @@ propertyRouter.patch(
 // ── Images ──────────────────────────────────────────────────────────────────
 // handleImageUpload parses multipart/form-data, so it comes after the cheap checks:
 // no file is read into memory for a request that would be rejected anyway
-propertyRouter.post("/:id/images", authenticate, manager, idParam, handleImageUpload, uploadPropertyImages);
-propertyRouter.patch("/:id/images", authenticate, manager, idParam, validate(reorderImagesSchema), reorderPropertyImages);
+propertyRouter.post(
+  "/:id/images",
+  authenticate,
+  manager,
+  propertyImageLimiter,
+  idParam,
+  handleImageUpload,
+  uploadPropertyImages,
+);
+propertyRouter.patch(
+  "/:id/images",
+  authenticate,
+  manager,
+  idParam,
+  validate(reorderImagesSchema),
+  reorderPropertyImages,
+);
+propertyRouter.patch(
+  "/:id/verification",
+  authenticate,
+  authorize("admin"),
+  idParam,
+  validate(propertyVerificationSchema),
+  verifyProperty,
+);
 propertyRouter.delete(
   "/:id/images/:imageId",
   authenticate,

@@ -9,8 +9,10 @@ import {
   integer,
   timestamp,
   index,
+  date,
 } from "drizzle-orm/pg-core";
 import { landlords } from "./landlords";
+import { users } from "./users";
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
@@ -53,6 +55,10 @@ export const listingTypeEnum = pgEnum("listing_type", [
   "referral",
 ]);
 
+export const propertyVerificationStatusEnum = pgEnum(
+  "property_verification_status",
+  ["unverified", "verified", "rejected"],
+);
 // ─── Table ────────────────────────────────────────────────────────────────────
 
 export const properties = pgTable(
@@ -105,6 +111,18 @@ export const properties = pgTable(
     //            (or pending if the landlord is no longer verified)
     // Owner may toggle available ↔ pending, never while reserved or occupied
     status: propertyStatusEnum("status").notNull().default("pending"),
+
+    verification_status: propertyVerificationStatusEnum("verification_status")
+      .notNull()
+      .default("unverified"),
+    // The day HabiPay inspected the property
+    inspected_at: date("inspected_at", { mode: "string" }),
+    // What the inspector found; required when rejected
+    verification_notes: text("verification_notes"),
+    verified_by: uuid("verified_by").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    verified_at: timestamp("verified_at"),
 
     // ── Timestamps ────────────────────────────────────────────────────────────
     created_at: timestamp("created_at").notNull().defaultNow(),

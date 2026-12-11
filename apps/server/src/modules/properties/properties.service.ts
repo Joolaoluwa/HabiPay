@@ -27,6 +27,7 @@ export async function getLandlordForUser(userId: string) {
     .from(landlords)
     .where(eq(landlords.user_id, userId))
     .limit(1);
+  console.log(landlord!.id);
   return landlord;
 }
 
@@ -102,6 +103,13 @@ export async function canGoLive(
     .from(landlords)
     .where(eq(landlords.id, property.landlord_id))
     .limit(1);
+  if (property.verification_status !== "verified") {
+    return {
+      ok: false,
+      reason:
+        "HabiPay hasn't confirmed this property yet. It can be listed after the inspection",
+    };
+  }
 
   if (landlord?.verification_status !== "verified") {
     return {
