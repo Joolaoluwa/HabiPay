@@ -17,6 +17,7 @@ import { apiLimiter } from "./middleware/rateLimiter";
 import { offerRouter } from "./modules/financing-offers/financing-offers.router";
 import { paymentRouter } from "./modules/payments/payments.router";
 import { adminRouter } from "./modules/admin/admin.router";
+import { notificationRouter } from "./modules/notifications/notifications.router";
 const app = express();
 
 // ─── Global Middleware ─────────────────────────────────────────────────────────
@@ -65,6 +66,7 @@ app.use("/api/v1/applications/:id/risk", riskRouter);
 app.use("/api/v1/finance-offers", offerRouter);
 app.use("/api/v1/payments", paymentRouter);
 app.use("/api/v1/admin", adminRouter);
+app.use("/api/v/notifications", notificationRouter);
 
 // ─── 404 Handler ──────────────────────────────────────────────────────────────
 app.use((_req: Request, res: Response) => {
