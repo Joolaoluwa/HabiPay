@@ -36,6 +36,7 @@ import {
   ReorderImagesInput,
   UpdatePropertyInput,
   UpdatePropertyStatusInput,
+  PropertyVerificationInput,
 } from "./properties.types";
 import {
   MAX_IMAGES_PER_PROPERTY,
@@ -50,6 +51,7 @@ import {
   replacePropertyAmenities,
   resolveAmenities,
 } from "./properties.service";
+import { logAdminAction } from "../admin/admin.service";
 
 // Loads a property the caller may change, or null (caller returns 404).
 // Not found and not yours look the same, so ids can't be probed
@@ -217,13 +219,11 @@ export async function listProperties(
         const landlord = await getLandlordForUser(requester.id);
         // No landlord record means no properties, so skip the database
         if (!landlord) {
-          return res
-            .status(200)
-            .json({
-              success: true,
-              data: [],
-              pagination: pageMeta(q.page, q.limit, 0),
-            });
+          return res.status(200).json({
+            success: true,
+            data: [],
+            pagination: pageMeta(q.page, q.limit, 0),
+          });
         }
         conditions.push(eq(properties.landlord_id, landlord.id));
       }
@@ -283,13 +283,11 @@ export async function listProperties(
     ]);
 
     const data = await attachCardExtras(rows);
-    return res
-      .status(200)
-      .json({
-        success: true,
-        data,
-        pagination: pageMeta(q.page, q.limit, totalRow?.total ?? 0),
-      });
+    return res.status(200).json({
+      success: true,
+      data,
+      pagination: pageMeta(q.page, q.limit, totalRow?.total ?? 0),
+    });
   } catch (err) {
     return next(err);
   }
@@ -344,13 +342,27 @@ export async function updateProperty(
       }
       byCode = resolved.byCode;
     }
-
+    const locationChanged = (["address", "city", "state"] as const).some(
+      (k) => fields[k] !== undefined && fields[k] !== property[k],
+    );
     await db.transaction(async (tx) => {
       // updated_at is set explicitly so an amenities-only edit still bumps it,
       // and so .set() is never empty (Drizzle throws on an empty set)
       await tx
         .update(properties)
-        .set({ ...fields, updated_at: new Date() })
+        .set({
+          ...fields,
+          updated_at: new Date(),
+          ...(locationChanged && {
+            verification_status: "unverified" as const,
+            inspected_at: null,
+            verified_by: null,
+            verified_at: null,
+            ...(property.status === "available" && {
+              status: "pending" as const,
+            }),
+          }),
+        })
         .where(eq(properties.id, id));
 
       if (amenityInput)
@@ -383,6 +395,7 @@ export async function updatePropertyStatus(
     const requester = req.user as TokenPayload;
     const { id } = res.locals.params as PropertyIdParams;
     const { status } = req.body as UpdatePropertyStatusInput;
+    console.log(requester.id);
 
     const property = await loadManagedProperty(requester, id);
     if (!property) return next(new AppError(404, "Property not found"));
@@ -640,6 +653,71 @@ export async function deletePropertyImage(
       success: true,
       data: { deleted: image.id, property_delisted: delisted },
     });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function verifyProperty(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const requester = req.user as TokenPayload;
+    const { id } = res.locals.params as PropertyIdParams;
+    const { verification_status, inspected_at, notes } =
+      req.body as PropertyVerificationInput;
+
+    const [property] = await db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, id))
+      .limit(1);
+    if (!property) return next(new AppError(404, "Property not found"));
+
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(properties)
+        .set({
+          verification_status,
+          inspected_at,
+          verification_notes: notes ?? null,
+          verified_by: requester.id,
+          verified_at: new Date(),
+          // A rejected property comes off the market straight away. Reserved and
+          // occupied ones keep their status: an application or lease is in progress,
+          // and an admin deals with that directly
+          ...(verification_status === "rejected" &&
+            property.status === "available" && { status: "pending" as const }),
+        })
+        .where(eq(properties.id, id))
+        .returning();
+
+      await logAdminAction(tx, {
+        adminUserId: requester.id,
+        actionType: "verify",
+        targetType: "property",
+        targetId: id,
+        reason: notes ?? null,
+        details: {
+          verification_status: [
+            property.verification_status,
+            verification_status,
+          ],
+          inspected_at,
+          ...(row?.status !== property.status && {
+            status: [property.status, row?.status],
+          }),
+        },
+      });
+      return row;
+    });
+
+    // Confirming doesn't list the property: the landlord does that with
+    // PATCH /properties/:id/status once photos and bank verification are done too
+
+    return res.status(200).json({ success: true, data: updated });
   } catch (err) {
     return next(err);
   }

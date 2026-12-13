@@ -18,7 +18,6 @@ export const createReferralSchema = z
     landlord_full_name: z.string().trim().min(2).max(150),
     landlord_phone: ngPhone,
     landlord_email: z.string().trim().toLowerCase().email().max(255).optional(),
-
     property_address: requiredText(500),
     city: requiredText(100),
     state: requiredText(100),
