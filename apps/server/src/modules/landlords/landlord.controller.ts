@@ -217,6 +217,8 @@ export async function updateLandlordById(
       bank_name: bank_name,
       account_name: account_name,
       verification_status: verification_status,
+      bank_code: bank_code,
+      updated_at: new Date(),
     })
     .where(eq(landlords.id, id))
     .returning({
@@ -225,6 +227,7 @@ export async function updateLandlordById(
       bank_account_number: landlords.bank_account_number,
       account_name: landlords.account_name,
       verification_status: landlords.verification_status,
+      bank_code: landlords.bank_code,
       updated_at: landlords.updated_at,
     });
 

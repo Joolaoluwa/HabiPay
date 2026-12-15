@@ -1,0 +1,29 @@
+# Runs HabiPay's daily job: closes expired offers, warns about expiring ones,
+# sends installment reminders and marks overdue installments late.
+#
+# Setup (GitHub repo → Settings → Secrets and variables → Actions):
+#   API_URL     e.g. https://habipay-api.onrender.com   (no trailing slash)
+#   JOB_SECRET  the same value as JOB_SECRET in Render's environment
+
+name: Daily jobs
+
+on:
+  schedule:
+    # 07:00 UTC = 08:00 in Lagos. GitHub may start it a few minutes late
+    - cron: "0 7 * * *"
+  workflow_dispatch: {} # adds a "Run workflow" button, for testing
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the daily job endpoint
+        run: |
+          # Render's free tier sleeps when idle; the first request wakes it, which
+          # can take about a minute. So allow 2 minutes and retry a few times.
+          # The job is safe to run twice, so a retry after a slow success is harmless
+          curl --fail --show-error --silent \
+            --max-time 120 --retry 3 --retry-delay 30 --retry-all-errors \
+            -X POST \
+            -H "x-job-secret: ${{ secrets.JOB_SECRET }}" \
+            "${{ secrets.API_URL }}/api/v1/internal/jobs/daily"

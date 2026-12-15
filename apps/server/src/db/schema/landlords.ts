@@ -48,6 +48,10 @@ export const landlords = pgTable("landlords", {
     .notNull()
     .default("marketplace"),
 
+  // Paystack's id for this bank account as a transfer recipient. Created on the
+  // first payout and reused after that. MUST be cleared whenever the bank
+  // details change, or the next payout goes to the old account
+  paystack_recipient_code: varchar("paystack_recipient_code", { length: 50 }),
   // Timestamps
   created_at: timestamp("created_at").notNull().defaultNow(),
   updated_at: timestamp("updated_at").notNull().defaultNow(),
